@@ -50,7 +50,7 @@ function UI.build(send:(string,any?)->())
     gui.ResetOnSpawn=false
     gui.Enabled=false
     gui.Parent=P:WaitForChild("PlayerGui")
-    local setup=box(gui,"Loadout",0,0,320,506,dark,15)
+    local setup=box(gui,"Loadout",0,0,320,551,dark,15)
     setup.AnchorPoint=Vector2.new(0,.5)
     setup.Position=UDim2.new(0,22,.5,0)
     box(setup,"Stripe",20,20,5,20,red,2)
@@ -71,8 +71,10 @@ function UI.build(send:(string,any?)->())
     local grip=selector("Grip","Grip width",260)
     local rack=selector("Rack","Rack height",305)
     local feet=selector("Feet","Foot position",350)
-    button(setup,"F    Lie down",20,407,280,48,true,function() send("F",nil) end)
-    button(setup,"R    Leave bench",20,462,280,32,false,function() send("R",nil) end)
+    local sensitivity=selector("Sensitivity","Mouse sensitivity",395)
+    sensitivity.Name="Sensitivity"
+    button(setup,"F    Lie down",20,452,280,48,true,function() send("F",nil) end)
+    button(setup,"R    Leave bench",20,507,280,32,false,function() send("R",nil) end)
     local stats=box(gui,"Set",18,14,280,102,dark,12)
     local headline=label(stats,"",16,9,254,24,14,muted)
     local score=label(stats,"",15,36,258,45,26)
@@ -137,7 +139,7 @@ function UI.build(send:(string,any?)->())
     end
     resize()
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-    local function update(v:{any},increment:number,hints:boolean)
+    local function update(v:{any},increment:number,hints:boolean,gain:number)
         local mode,w=v[1],v[2]
         gui.Enabled=mode~="Exit"
         if not gui.Enabled then return end
@@ -146,6 +148,7 @@ function UI.build(send:(string,any?)->())
         coach.Visible=stats.Visible
         meters.Visible=mode=="Lift" or mode=="Brace" or mode=="Fail"
         if setup.Visible then
+            sensitivity.Text=string.format("%d%%   ›",math.round(gain*100))
             weight.Text=tostring(w).." kg"
             rest.Text=if v[20]>=0 then string.format("Last  %g kg × %d    /    Rest  %ds",v[22],v[21],v[20]) else "SET 01    /    BAR INCLUDED"
             grip.Text=({"Narrow","Standard","Wide"})[v[4]+2].."   ›"
@@ -181,7 +184,15 @@ function UI.build(send:(string,any?)->())
             local phase=({Top="LOCKOUT",Lower="LOWERING",Pause="CHEST",Press="PRESS"})[v[9]] or "PRESS"
             stage.Text=phase..(if v[16] then "    /    LEG DRIVE" elseif v[6] then "    /    PAUSED BENCH" else "    /    STANDARD")
             tip.Text=if hints then v[17] else "R   Return to rack"
-            if hints then
+            if hints and v[9]=="Top" then
+                local ready=v[25]==true
+                stage.Text=if v[10]==0 then "UNRACKED    /    AT THE TOP" else "LOCKOUT    /    REP COUNTED"
+                tip.Text=if ready then "Hold S to lower" else "Release W"
+                tip.TextColor3=rgb(if ready then mint else "F6C869")
+                local cue=if math.abs(v[12])>.19 then
+                    (if v[12]>0 then "Mouse left" else "Mouse right") else "Keep the bar level"
+                help.Text=cue..(if ready then "    •    R   Rack" else "    •    Next: S to lower")
+            elseif hints then
                 help.Text=if math.abs(v[12])>.19 then
                     (if v[12]>0 then "Mouse left    •    Center the marker" else "Mouse right    •    Center the marker")
                     else "S   Lower      W   Press      Mouse   Balance      R   Rack"

@@ -11,6 +11,8 @@ require(script.Parent:WaitForChild("BarGripController")).start()
 local data:{any}={"Exit"}
 local side,hints=false,true
 local step=1
+local gains={0.75,1,1.25}
+local sensitivity=2
 local function show()
     local mode=data[1]
     camera.show(if mode=="Exit" then "" elseif mode=="Setup" then "Setup" elseif side then "Side" else "Lift")
@@ -19,6 +21,8 @@ local function send(key:string,value:any?)
     if data[1]=="Exit" then return end
     if key=="C" then side=not side show()
     elseif key=="H" then hints=not hints
+    elseif key=="Sensitivity" then
+        if data[1]=="Setup" then sensitivity=sensitivity%#gains+1 end
     elseif key=="Step" then step=step%#cfg.steps+1
     elseif key=="Plus" or key=="Minus" then
         local nextWeight=math.clamp(data[2]+(if key=="Plus" then 1 else -1)*cfg.steps[step],cfg.minWeight,cfg.maxWeight)
@@ -28,7 +32,7 @@ local function send(key:string,value:any?)
 end
 local update=ui.build(send)
 local function balance(dx:number)
-    action:FireServer("Mouse",dx)
+    action:FireServer("Mouse",math.clamp(dx*gains[sensitivity],-40,40))
 end
 local context=controls.bind(script.Parent,function(key:string,down:boolean)
     if (key=="Q" or key=="E") and (data[1]~="Brace" or (down and data[23]>0)) then return end
@@ -47,5 +51,5 @@ state.OnClientEvent:Connect(function(...)
     if not enabled then side=false end
     show()
     controls.track(data[1]=="Lift" or (data[1]=="Brace" and data[23]>0),balance)
-    update(data,cfg.steps[step],hints)
+    update(data,cfg.steps[step],hints,gains[sensitivity])
 end)

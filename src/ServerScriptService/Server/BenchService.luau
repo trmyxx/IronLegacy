@@ -22,7 +22,7 @@ local function report(s:Session)
     local rec=profiles[s.owner]
     state:FireClient(s.owner,s.mode,s.weight,s.rack,s.grip,s.feet,s.paused,sim.back,sim.core,
         sim.phase,sim.reps,sim.height,sim.tilt,sim.drift,sim.effort,sim.fatigue,sim.legs,
-        sim.hint,sim.failure,rec.sets+1,if rec.sets>0 then math.floor(time()-rec.rest) else -1,rec.lastReps,rec.lastWeight,sim.unrack,sim.form)
+        sim.hint,sim.failure,rec.sets+1,if rec.sets>0 then math.floor(time()-rec.rest) else -1,rec.lastReps,rec.lastWeight,sim.unrack,sim.form,sim.released)
 end
 local function restore(s:Session)
     if s.cleanup then s.cleanup() s.cleanup=nil end
