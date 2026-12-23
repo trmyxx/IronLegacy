@@ -4,6 +4,7 @@ local Exercise = {}
 type Phase = "Top" | "Lower" | "Pause" | "Press" | "Failed"
 type Keys = {Q:boolean?,E:boolean?,W:boolean?,S:boolean?,Mouse:number?}
 export type State = {
+    athlete: { [string]: number }?, peakTilt:number, peakDrift:number, slowest:number, begun:boolean,
     phase: Phase, weight: number, grip: number, paused: boolean,
     height: number, tilt: number, drift: number, fatigue: number, reps: number,
     effort: number, legs: boolean, hint: string, failure: string,
@@ -15,9 +16,10 @@ local function unit(x: number): number
     return math.clamp(x, 0, 1)
 end
 
-function Exercise.new(weight: number, grip: number, paused: boolean): State
+function Exercise.new(weight: number, grip: number, paused: boolean, athlete: { [string]: number }?): State
     assert(weight >= 20 and weight <= 500 and math.abs(grip) <= 1, "Invalid bench setup")
     return {
+        athlete=athlete,peakTilt=0,peakDrift=0,slowest=0,begun=false,
         weight=weight, grip=grip, paused=paused, phase="Top",
         back=.7,core=.8,form=1,unrack=0,rollSpeed=0,force=0,
         height=1, tilt=0, drift=0, fatigue=0, reps=0, effort=0,
@@ -65,7 +67,9 @@ local function steer(s: State, keys: Keys, dt: number, load: number)
     roll+=s.tilt*(.28*hard+.38*instability+.45*math.abs(s.tilt)*hard)
     roll+=math.sin(s.clock*23)*s.fatigue^2*.89
     local damping=1.55*(1-hard)^2+.18
-    local accel=roll+tiltInput*2.35-s.tilt*damping
+    local profile=s.athlete
+    local control=if profile then profile.control*profile.grip else 1
+    local accel=roll/math.max(.65,control)+tiltInput*2.35-s.tilt*damping
     s.rollSpeed+=(accel-s.rollSpeed)*math.min(dt*19,1)
     s.tilt=math.clamp(s.tilt+dt*s.rollSpeed,-1,1)
     -- Follow the inclined path. Abrupt reversals, poor setup and roll waste force.
@@ -104,6 +108,10 @@ function Exercise.step(s: State, keys: Keys, dt: number)
     local up=keys.W and not keys.S
     local down=keys.S and not keys.W
     steer(s,keys,dt,load)
+    local profile=s.athlete
+    local travel=if profile then profile.rom else 1
+    s.peakTilt=math.max(s.peakTilt,math.abs(s.tilt))
+    s.peakDrift=math.max(s.peakDrift,math.abs(s.drift))
     if math.abs(s.tilt)>=1 or math.abs(s.drift)>=1 then
         fail(s,if math.abs(s.tilt)>=1 then "Lost balance" else "Off path")
         return
@@ -117,6 +125,7 @@ function Exercise.step(s: State, keys: Keys, dt: number)
         if not keys.W then s.released=true end
         s.hint=if s.released then "Hold S to lower" else "Release W"
         if down and s.released then
+            s.begun=true
             s.phase="Lower"
             s.elapsed=0
             s.stall=0
@@ -132,13 +141,14 @@ function Exercise.step(s: State, keys: Keys, dt: number)
     s.effort+=(effort-s.effort)*math.min(1,dt*10)
     local cost=if s.phase=="Press" then .065+s.effort*.05 else .034
     local wasted=.72*math.abs(s.tilt)+.95*math.abs(s.drift)+1-s.form
+    if profile then cost/=profile.endurance end
     s.fatigue=unit(s.fatigue+cost*load^1.45*(1+wasted)*dt)
     if s.fatigue>=1 then
         fail(s,"Exhausted")
         return
     end
     if s.phase=="Lower" then
-        local speed=if down then -.84*(.9+.2*load) elseif up then .65 else 0
+        local speed=(if down then -.84*(.9+.2*load) elseif up then .65 else 0)/travel
         s.velocity+=(speed-s.velocity)*math.min(dt*15,1)
         s.height=unit(s.height+s.velocity*dt)
         s.hint=if down then "Lowering   /   S" elseif up then "Resetting bar" else "Hold S to lower"
@@ -174,9 +184,16 @@ function Exercise.step(s: State, keys: Keys, dt: number)
         local precision=1+.065*unit(1-math.max(math.abs(s.drift),math.abs(s.tilt))/.31)
         local force=111*grip*precision*(1-.53*s.fatigue)*stability*(1-.17*sticking)
         local drive=if s.legs then 1.16 else 1
+        if profile then
+            -- Different muscles limit the first push and the lockout.
+            local mix=unit((s.height-.18)/.62)
+            force*=profile.bottom+(profile.top-profile.bottom)*mix
+            if s.legs then drive*=profile.drive end
+        end
         s.force=force*s.effort*drive
         local reserve=s.force-s.weight
-        local target=if down then -.86 else math.clamp(reserve/39,-.64,1.33)
+        local target=(if down then -.86 else math.clamp(reserve/39,-.64,1.33))/travel
+        s.slowest=math.max(s.slowest,s.elapsed)
         s.velocity+=(target-s.velocity)*dt*8
         s.height=unit(s.height+s.velocity*dt)
         s.stall=if s.velocity<=.02 then s.stall+dt else 0

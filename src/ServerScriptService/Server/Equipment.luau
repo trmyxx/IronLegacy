@@ -74,21 +74,21 @@ function Equipment.load(weight:number,level:number)
         disc(rack*C(sign*(x+.1),0,0),.12,.37,"B1BEC7").Material=Enum.Material.Metal
     end
 end
-function Equipment.unrack(level:number,progress:number,tilt:number,drift:number)
+function Equipment.unrack(level:number,progress:number,tilt:number,drift:number,rom:number)
     local origin=cfg.rack(level)
     local high=C(0,3.94+.16*level,-37.72)
     local t=math.min(1,progress/.34)
     local pose=origin:Lerp(high,t*t*(3-2*t))
     if progress>.34 then
         t=(progress-.34)/.66
-        pose=high:Lerp(C(0,3.76,-37.09),t*t*(3-2*t))
+        pose=high:Lerp(C(0,2.87+.89*rom,-37.09),t*t*(3-2*t))
     end
     local freedom=math.clamp((progress-.18)/.42,0,1)
     bar:PivotTo(pose*C(0,0,drift*.55*freedom)*CFrame.Angles(0,0,-tilt*.166*freedom))
 end
-function Equipment.move(height:number,tilt:number,path:number,fatigue:number,t:number)
+function Equipment.move(height:number,tilt:number,path:number,fatigue:number,t:number,rom:number)
     local tremor=math.max(0, fatigue-.3)*math.sin(t*27)*.034
-    local y=2.87+height*.89+tremor
+    local y=2.87+height*.89*rom+tremor
     local z=-36.42-height*.67+path*.55
     bar:PivotTo(C(0,y,z)*CFrame.Angles(0,0,-tilt*.166+tremor*.35))
 end

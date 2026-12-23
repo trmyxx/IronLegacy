@@ -4,6 +4,7 @@ local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local Config=require(RS.Shared.BenchConfig)
 local Physics=require(script.Parent.Exercise)
+local Athletes=require(script.Parent.AthleteService)
 local Equipment=require(script.Parent.Equipment)
 local gym=workspace.Gym
 local prompt=gym.Bench.Use.Train
@@ -35,6 +36,7 @@ local function restore(s:Session)
     if s.owner.Parent==Players then state:FireClient(s.owner,"Exit") end
     current=nil
     prompt.Enabled=true
+    Athletes.release(s.owner)
 end
 local function enter(s:Session,mode:string)
     s.mode=mode
@@ -45,6 +47,7 @@ end
 local function record(s:Session)
     local rec=profiles[s.owner]
     if s.mode=="Lift" or s.mode=="Fail" then
+        Athletes.finish(s.owner,s.sim)
         rec.sets+=1
         rec.lastReps=s.sim.reps
         rec.lastWeight=s.weight
@@ -66,6 +69,7 @@ prompt.Triggered:Connect(function(p:Player)
     local hum=char and char:FindFirstChildOfClass("Humanoid")
     if not root or not root:IsA("BasePart") or root.Anchored or not hum or hum.Health<=0 or hum.Sit then return end
     if (root.Position-gym.Bench.Use.Position).Magnitude>10 then return end
+    if not Athletes.reserve(p) then return end
     profiles[p]=profiles[p] or {sets=0,fatigue=0,rest=0,lastReps=0,lastWeight=0}
     -- Restore the last working weight on re-entry.
     tickTime=0
@@ -111,7 +115,7 @@ action.OnServerEvent:Connect(function(p:Player,key:unknown,value:unknown)
         elseif key=="Pause" then s.paused=not s.paused
         elseif key=="F" and p.Character then
             local fatigue=s.sim.fatigue
-            s.sim=Physics.new(s.weight,s.grip,s.paused)
+            s.sim=Physics.new(s.weight,s.grip,s.paused,Athletes.begin(p))
             s.sim.fatigue=fatigue
             s.sim.back,s.sim.core,s.sim.form=0,0,0
             s.sim.hint="Hold Q + E to set up"
@@ -123,7 +127,7 @@ action.OnServerEvent:Connect(function(p:Player,key:unknown,value:unknown)
         s.pressed[key]=value
     end
 end)
-Players.PlayerRemoving:Connect(function(p)
+Athletes.start(function(p)
     if current and p==current.owner then cancel(current) end
     profiles[p]=nil
 end)
@@ -166,7 +170,7 @@ local function update(s:Session,dt:number)
         local anchor=CFrame.new(0,2.22+.082*sim.core,-36.56-.17*sim.back)
         s.root.CFrame=anchor*CFrame.Angles(0,math.pi,0)*CFrame.Angles(math.pi*.5,0,0)
         if bracing then
-            Equipment.unrack(s.rack,sim.unrack,sim.tilt,sim.drift)
+            Equipment.unrack(s.rack,sim.unrack,sim.tilt,sim.drift,if sim.athlete then sim.athlete.rom else 1)
             if sim.unrack>=1 then
                 -- Preserve W until its release, without copying any setup inputs.
                 s.mode="Lift"
@@ -174,7 +178,7 @@ local function update(s:Session,dt:number)
                 sim.elapsed=0
             end
         else
-            Equipment.move(sim.height,sim.tilt,sim.drift,sim.fatigue,sim.clock)
+            Equipment.move(sim.height,sim.tilt,sim.drift,sim.fatigue,sim.clock,if sim.athlete then sim.athlete.rom else 1)
             if sim.phase=="Failed" then enter(s,"Fail") end
         end
     elseif s.mode=="Fail" and elapsed>1.8 then
