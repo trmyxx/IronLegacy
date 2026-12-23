@@ -192,6 +192,12 @@ function UI.build(send:(string,any?)->())
                 local cue=if math.abs(v[12])>.19 then
                     (if v[12]>0 then "Mouse left" else "Mouse right") else "Keep the bar level"
                 help.Text=cue..(if ready then "    •    R   Rack" else "    •    Next: S to lower")
+            elseif hints and (v[9]=="Lower" or v[9]=="Pause" or v[26]) then
+                local cue=if math.abs(v[12])>.19 then
+                    (if v[12]>0 then "Mouse left" else "Mouse right") else "Balance with mouse"
+                local legs=if v[27] then "Release SHIFT to rearm"
+                    elseif v[26] then "SHIFT now for leg drive" else "W + SHIFT at chest for leg drive"
+                help.Text=legs.."    •    "..cue
             elseif hints then
                 help.Text=if math.abs(v[12])>.19 then
                     (if v[12]>0 then "Mouse left    •    Center the marker" else "Mouse right    •    Center the marker")

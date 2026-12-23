@@ -62,25 +62,31 @@ function Controller.bind(parent:Instance,onKey:(string,boolean)->())
     context.Parent=parent
     for _,key in {Enum.KeyCode.F,Enum.KeyCode.S,Enum.KeyCode.W,Enum.KeyCode.R,
         Enum.KeyCode.Q,Enum.KeyCode.E,Enum.KeyCode.H,Enum.KeyCode.C,
-        Enum.KeyCode.Left,Enum.KeyCode.Right} do
+        Enum.KeyCode.Left,Enum.KeyCode.Right,Enum.KeyCode.LeftShift} do
         local action=Instance.new("InputAction")
-        action.Name=key.Name
+        local name=if key==Enum.KeyCode.LeftShift then "Shift" else key.Name
+        action.Name=name
         action.Type=Enum.InputActionType.Bool
         local bind=Instance.new("InputBinding")
         bind.KeyCode=key
         bind.Parent=action
+        if name=="Shift" then
+            local right=Instance.new("InputBinding")
+            right.KeyCode=Enum.KeyCode.RightShift
+            right.Parent=action
+        end
         action.Parent=context
         action.Pressed:Connect(function()
-            if focused and not Gui.MenuIsOpen and not Input:GetFocusedTextBox() and context.Enabled then onKey(key.Name,true) end
+            if focused and not Gui.MenuIsOpen and not Input:GetFocusedTextBox() and context.Enabled then onKey(name,true) end
         end)
         action.Released:Connect(function()
-            if context.Enabled then onKey(key.Name,false) end
+            if context.Enabled then onKey(name,false) end
         end)
     end
     local function reset()
         release()
         if context.Enabled then
-            for _,name in {"W","S","Q","E"} do onKey(name,false) end
+            for _,name in {"W","S","Q","E","Shift"} do onKey(name,false) end
         end
     end
     Input.WindowFocusReleased:Connect(function() focused=false reset() end)

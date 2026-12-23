@@ -23,7 +23,8 @@ local function report(s:Session)
     local rec=profiles[s.owner]
     state:FireClient(s.owner,s.mode,s.weight,s.rack,s.grip,s.feet,s.paused,sim.back,sim.core,
         sim.phase,sim.reps,sim.height,sim.tilt,sim.drift,sim.effort,sim.fatigue,sim.legs,
-        sim.hint,sim.failure,rec.sets+1,if rec.sets>0 then math.floor(time()-rec.rest) else -1,rec.lastReps,rec.lastWeight,sim.unrack,sim.form,sim.released)
+        sim.hint,sim.failure,rec.sets+1,if rec.sets>0 then math.floor(time()-rec.rest) else -1,rec.lastReps,rec.lastWeight,sim.unrack,sim.form,sim.released,
+        sim.driveWindow>0 and not sim.shiftSpent,sim.shiftSpent and s.pressed.Shift==true)
 end
 local function restore(s:Session)
     if s.cleanup then s.cleanup() s.cleanup=nil end
@@ -84,7 +85,7 @@ prompt.Triggered:Connect(function(p:Player)
     Equipment.load(w,0)
     report(s)
 end)
-local allowed={Q=true,E=true,W=true,S=true}
+local allowed={Q=true,E=true,W=true,S=true,Shift=true}
 action.OnServerEvent:Connect(function(p:Player,key:unknown,value:unknown)
     local s=current
     if not s or p~=s.owner or type(key)~="string" or #key>15 then return end
@@ -123,6 +124,7 @@ action.OnServerEvent:Connect(function(p:Player,key:unknown,value:unknown)
             enter(s,"Brace")
         end
     elseif (s.mode=="Brace" or s.mode=="Lift") and allowed[key] and type(value)=="boolean" then
+        if key=="Shift" and s.mode~="Lift" then return end
         if value and (key=="Q" or key=="E") and (s.mode~="Brace" or s.sim.unrack>0) then return end
         s.pressed[key]=value
     end
@@ -151,7 +153,7 @@ local function update(s:Session,dt:number)
             -- Consume relative travel exactly once at the fixed simulation rate.
             local dx=math.clamp(s.mouse,-5,5)
             s.mouse-=dx
-            local input={W=s.pressed.W,S=s.pressed.S,Mouse=dx/5}
+            local input={W=s.pressed.W,S=s.pressed.S,Shift=s.pressed.Shift,Mouse=dx/5}
             if bracing then
                 if sim.unrack==0 then
                     input.Q=s.pressed.Q

@@ -56,10 +56,10 @@ return function(M: Module)
             if s.phase=="Pause" then bottom=true end
             if s.phase=="Press" then r.asc+=1 end
             local x = if mouse then math.clamp(-s.tilt*4,-1,1) else 0
-            M.step(s,{S=not bottom,W=bottom,Mouse=x},dt)
+            M.step(s,{S=not bottom,W=bottom,Shift=bottom,Mouse=x},dt)
             if compare then
                 M.step(twin,{S=not bottom,W=bottom,Mouse=x,A=tick%2==0,D=tick%2==1,
-                    Q=true,E=true,Space=true,LeftShift=true},dt)
+                    Q=true,E=true,Space=true,Shift=bottom},dt)
                 for _,key in {"phase","height","tilt","force","form","reps","fatigue"} do
                     if s[key]~=twin[key] then identical=false end
                 end
@@ -110,7 +110,56 @@ return function(M: Module)
         for _=1,35 do M.prepare(x,{},dt) end
         check("aborted unrack returns to hooks",x.unrack==0)
     end
-    for _,run in {prep,lift,vertical} do
+    local function legs()
+        local function chest(paused:boolean)
+            local s=M.new(60,0,paused)
+            for _=1,120 do
+                M.step(s,{S=true},dt)
+                if s.phase=="Pause" then break end
+            end
+            assert(s.phase=="Pause","chest contact")
+            return s
+        end
+        local plain,boost=chest(false),chest(false)
+        for _=1,10 do
+            M.step(plain,{W=true},dt)
+            M.step(boost,{W=true,Shift=true},dt)
+        end
+        check("W alone has no leg impulse",plain.phase=="Press" and plain.drive==0 and not plain.legs)
+        check("Shift amplifies press",boost.legs and boost.force>plain.force)
+        M.step(plain,{W=true,Shift=true},dt)
+        check("Shift may arrive just after W",plain.legs)
+        local remaining=plain.drive
+        M.step(plain,{W=true},dt)
+        M.step(plain,{W=true,Shift=true},dt)
+        check("Repeated Shift cannot renew impulse",plain.drive<remaining and plain.driveWindow==0)
+        local late=chest(false)
+        for _=1,30 do M.step(late,{},dt) end
+        M.step(late,{W=true,Shift=true},dt)
+        check("Late start has no drive",late.phase=="Press" and late.drive==0)
+        local paused=chest(true)
+        for _=1,36 do M.step(paused,{W=true,Shift=true},dt) end
+        check("Drive cannot skip pause",paused.phase=="Pause" and paused.drive==0)
+        for _=1,12 do M.step(paused,{Shift=true},dt) end
+        check("Shift alone cannot press",paused.phase=="Pause" and paused.drive==0)
+        M.step(paused,{W=true,Shift=true},dt)
+        check("Paused bench accepts Shift after wait",paused.legs and paused.phase=="Press")
+        for _=1,180 do
+            M.step(boost,{W=true,Shift=true,Mouse=math.clamp(-boost.tilt*4,-1,1)},dt)
+            if boost.phase=="Top" then break end
+        end
+        assert(boost.reps==1,"expected lockout")
+        for _=1,150 do
+            M.step(boost,{S=true,Shift=true,Mouse=math.clamp(-boost.tilt*4,-1,1)},dt)
+            if boost.phase=="Pause" then break end
+        end
+        for _=1,10 do M.step(boost,{W=true,Shift=true},dt) end
+        check("Held Shift cannot auto-drive next rep",boost.phase=="Press" and not boost.legs)
+        M.step(boost,{W=true},dt)
+        M.step(boost,{W=true,Shift=true},dt)
+        check("New press rearms drive",boost.legs)
+    end
+    for _,run in {prep,lift,vertical,legs} do
         local ok,err=pcall(run)
         if not ok then check(tostring(err),false) end
     end

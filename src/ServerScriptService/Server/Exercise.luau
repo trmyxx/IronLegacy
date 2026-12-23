@@ -2,7 +2,7 @@
 -- Deterministic bench simulation. Server ticks at 60 Hz, height 0 = chest, 1 = lockout.
 local Exercise = {}
 type Phase = "Top" | "Lower" | "Pause" | "Press" | "Failed"
-type Keys = {Q:boolean?,E:boolean?,W:boolean?,S:boolean?,Mouse:number?}
+type Keys = {Q:boolean?,E:boolean?,W:boolean?,S:boolean?,Shift:boolean?,Mouse:number?}
 export type State = {
     athlete: { [string]: number }?, peakTilt:number, peakDrift:number, slowest:number, begun:boolean,
     phase: Phase, weight: number, grip: number, paused: boolean,
@@ -10,7 +10,7 @@ export type State = {
     effort: number, legs: boolean, hint: string, failure: string,
     back:number, core:number, form:number, unrack:number, rollSpeed:number, force:number,
     velocity: number, elapsed: number, clock: number, stall: number,
-    lockTime: number, released: boolean, drive: number, backDir:number, coreDir:number,
+    lockTime: number, released: boolean, drive: number, driveWindow:number, shiftSpent:boolean, backDir:number, coreDir:number,
 }
 local function unit(x: number): number
     return math.clamp(x, 0, 1)
@@ -24,7 +24,7 @@ function Exercise.new(weight: number, grip: number, paused: boolean, athlete: { 
         back=.7,core=.8,form=1,unrack=0,rollSpeed=0,force=0,
         height=1, tilt=0, drift=0, fatigue=0, reps=0, effort=0,
         legs=false, hint="S  Lower bar", failure="", velocity=0, elapsed=0,
-        clock=0, stall=0, lockTime=0, released=true, drive=0, backDir=1,coreDir=1,
+        clock=0, stall=0, lockTime=0, released=true, drive=0, driveWindow=0, shiftSpent=false, backDir=1,coreDir=1,
     }
 end
 
@@ -100,6 +100,15 @@ function Exercise.prepare(s:State,keys:Keys,dt:number)
     if s.unrack>=1 then s.released=false s.hint="Release W" end
 end
 
+-- One impulse per rep. The deadline stays tied to chest contact, not key order.
+local function startDrive(s:State,keys:Keys)
+    if s.driveWindow>0 and keys.Shift and keys.W and not keys.S and not s.shiftSpent then
+        s.driveWindow=0
+        s.shiftSpent=true
+        s.drive=.95
+    end
+end
+
 function Exercise.step(s: State, keys: Keys, dt: number)
     if s.phase=="Failed" then return end
     local load=s.weight/100
@@ -116,7 +125,7 @@ function Exercise.step(s: State, keys: Keys, dt: number)
         fail(s,if math.abs(s.tilt)>=1 then "Lost balance" else "Off path")
         return
     end
-    -- The first upward push in the chest window supplies the leg drive.
+    if not keys.Shift then s.shiftSpent=false end
     if s.phase=="Top" then
         s.legs=false
         s.effort=0
@@ -131,12 +140,12 @@ function Exercise.step(s: State, keys: Keys, dt: number)
             s.stall=0
             s.lockTime=0
             s.drive=0
+            s.driveWindow=0
             s.hint="Hold S to lower"
         end
         return
     end
-    s.legs=up==true and s.drive>0
-    s.drive=math.max(0,s.drive-dt)
+    s.legs=false
     local effort=if up and (s.phase=="Press" or s.phase=="Pause") then 1 else 0
     s.effort+=(effort-s.effort)*math.min(1,dt*10)
     local cost=if s.phase=="Press" then .065+s.effort*.05 else .034
@@ -168,13 +177,19 @@ function Exercise.step(s: State, keys: Keys, dt: number)
         s.hint=if down then "Release S and press W" elseif ready then "Hold W to press" else "Hold at chest"
         if ready and up then
             s.phase="Press"
-            s.drive=if s.elapsed<waitTime+.33 then .95 else 0
+            s.driveWindow=math.max(0,waitTime+.33-s.elapsed)
+            startDrive(s,keys)
             s.legs=s.drive>0
+            s.hint="Keep pressing W"
             s.elapsed=0
         elseif s.elapsed>4 then
             fail(s,"Hold timed out")
         end
     elseif s.phase=="Press" then
+        s.driveWindow=math.max(0,s.driveWindow-dt)
+        startDrive(s,keys)
+        s.legs=up==true and s.drive>0
+        s.drive=math.max(0,s.drive-dt)
         -- The weak region near one-third travel reduces the available force.
         local sticking=math.exp(-((s.height-.33)/.19)^2)
         local level=1-.55*unit((math.abs(s.tilt)-.105)/.795)^1.2

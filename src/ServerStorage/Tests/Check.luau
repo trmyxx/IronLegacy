@@ -33,7 +33,7 @@ return function(M: Module)
     end
     local function press(s: any)
         for i=1,300 do
-            ticks(s,1,{W=true,Mouse=math.clamp(-s.tilt*4,-1,1)})
+            ticks(s,1,{W=true,Shift=true,Mouse=math.clamp(-s.tilt*4,-1,1)})
             if s.phase=="Top" or s.phase=="Failed" then return i end
         end
         error("timeout on press")
