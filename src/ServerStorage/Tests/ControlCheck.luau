@@ -47,7 +47,7 @@ return function(M: Module)
         check("Setup locked during unrack",frozen and s.unrack>=1)
         metrics.setup = {back=back,core=core,form=form,unrack=s.unrack}
     end
-    local function trial(name: string, kg: number, form: number, mouse: boolean, compare: boolean)
+    local function trial(name: string, kg: number, form: number, mouse: boolean, compare: boolean, gain: number?)
         local s,twin = M.new(kg,0,false),M.new(kg,0,false)
         s.form,twin.form = form,form
         local r = {ticks=0,asc=0,peakTilt=0,peakForce=0,fatigue=0,reps=0,outcome="Timeout"}
@@ -55,7 +55,7 @@ return function(M: Module)
         for tick=1,600 do
             if s.phase=="Pause" then bottom=true end
             if s.phase=="Press" then r.asc+=1 end
-            local x = if mouse then math.clamp(-s.tilt*4,-1,1) else 0
+            local x = if mouse then math.clamp(-s.tilt*4*(gain or 1),-1,1) else 0
             M.step(s,{S=not bottom,W=bottom,Shift=bottom,Mouse=x},dt)
             if compare then
                 M.step(twin,{S=not bottom,W=bottom,Mouse=x,A=tick%2==0,D=tick%2==1,
@@ -81,6 +81,17 @@ return function(M: Module)
         for _,kg in {40,60,80} do
             local r=trial("mouse"..kg,kg,1,true,kg==60)
             check(tostring(kg).." kg controlled lockout",r.outcome=="Top" and r.reps==1 and r.asc>0)
+        end
+        -- Simulated proportional correction, before the server's input saturation.
+        for _,kg in {60,80} do
+            local baseline=metrics["mouse"..kg]
+            local low=trial("gain75_"..kg,kg,1,true,false,.75)
+            local high=trial("gain125_"..kg,kg,1,true,false,1.25)
+            local idle=if kg==60 then trial("free60",60,1,false,false) else nil
+            check(kg.." kg lockout at 75%",low.outcome=="Top" and low.reps==1)
+            check(kg.." kg lockout at 125%",high.outcome=="Top" and high.reps==1)
+            check(kg.." kg correction response",high.peakTilt<baseline.peakTilt and baseline.peakTilt<low.peakTilt)
+            if idle then check("Mouse reduces 60 kg tilt",low.peakTilt<idle.peakTilt) end
         end
         local free=trial("free80",80,1,false,false)
         local poor=trial("poor60",60,.15,true,false)

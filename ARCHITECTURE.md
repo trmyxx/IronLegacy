@@ -31,7 +31,7 @@ tags: [разработка, жим]
 | StarterPlayer.StarterPlayerScripts.Controllers.CameraController | ModuleScript | Камера Scriptable и переходы TweenService |
 | StarterPlayer.StarterPlayerScripts.Controllers.WorkoutUI | ModuleScript | Создаёт PlayerGui.WorkoutUI с меню, счётчиком, шкалами и подсказками |
 | StarterPlayer.StarterPlayerScripts.Controllers.BarGripController | ModuleScript | Согласует положение рук с точками хвата на грифе перед расчётом физики и освобождает суставы после подхода |
-| ServerStorage.Tests.ControlCheck | ModuleScript | 32 проверки управления и сравнения на одинаковом весе |
+| ServerStorage.Tests.ControlCheck | ModuleScript | 39 проверок управления, включая сравнение коррекции на 60 и 80 кг |
 | ServerStorage.Tests.Check | ModuleScript | Девять изолированных проверок Exercise |
 
 ## Профиль спортсмена в снимке Studio
