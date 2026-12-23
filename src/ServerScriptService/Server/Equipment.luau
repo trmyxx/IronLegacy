@@ -25,6 +25,25 @@ local function disc(at:CFrame,width:number,diameter:number,hex:string)
     d.Parent=plates
     return d
 end
+-- The template pivot sits at the end of the stack, facing local +X.
+local function mountFace(template:Model,at:CFrame,kg:number,hex:string,diameter:number)
+    local face=template:Clone()
+    local color=Color3.fromHex(hex)
+    for _,p in face:GetChildren() do
+        if (p.Name=="Enamel" or p.Name=="Dish") and p:IsA("BasePart") then
+            p.Color=color
+        elseif p.Name=="Mass" or p.Name=="Unit" or p.Name=="Wordmark" then
+            local label=p:FindFirstChildWhichIsA("TextLabel",true)
+            if label then
+                if p.Name=="Mass" then label.Text=tostring(kg) end
+                if color.R>.55 and color.G>.55 then label.TextColor3=Color3.fromHex("141922") end
+            end
+        end
+    end
+    face:ScaleTo(diameter/1.95)
+    face:PivotTo(at)
+    face.Parent=plates
+end
 function Equipment.load(weight:number,level:number)
     local rack=cfg.rack(level)
     bar:PivotTo(rack)
@@ -39,6 +58,8 @@ function Equipment.load(weight:number,level:number)
     loaded=weight
     plates:ClearAllChildren()
     local stack=cfg.loadout(weight)
+    local trim=game.ServerStorage:FindFirstChild("ForgePlate")
+    local clamp=game.ServerStorage:FindFirstChild("ForgeClamp")
     for _,sign in {-1,1} do
         local x=3
         for i,plate in stack do
@@ -48,7 +69,17 @@ function Equipment.load(weight:number,level:number)
             local d=disc(at,width,diameter,plate[2] :: string)
             d.Name=tostring(plate[1]).." kg"
             x+=width+.014
-            if i==#stack then
+            if i==#stack and trim and trim:IsA("Model") and clamp and clamp:IsA("Model") then
+                local side=rack*CFrame.Angles(0,if sign>0 then 0 else math.pi,0)
+                local endPose=side*C(x-.014,0,0)
+                local inner=side*C(3,0,0)*CFrame.Angles(0,math.pi,0)
+                local first=stack[1]
+                mountFace(trim,inner,first[1] :: number,first[2] :: string,first[3] :: number)
+                mountFace(trim,endPose,plate[1] :: number,plate[2] :: string,diameter)
+                local lock=clamp:Clone()
+                lock:PivotTo(endPose*C(.06*(diameter/1.95-1),0,0))
+                lock.Parent=plates
+            elseif i==#stack then
                 disc(rack*C(sign*x,0,0),.028,diameter*.82,"171C22")
                 disc(rack*C(sign*(x+.016),0,0),.03,diameter*.73,plate[2] :: string)
                 for _,side in {-1,1} do
@@ -71,7 +102,9 @@ function Equipment.load(weight:number,level:number)
                 end
             end
         end
-        disc(rack*C(sign*(x+.1),0,0),.12,.37,"B1BEC7").Material=Enum.Material.Metal
+        if #stack==0 or not (trim and trim:IsA("Model") and clamp and clamp:IsA("Model")) then
+            disc(rack*C(sign*(x+.1),0,0),.12,.37,"B1BEC7").Material=Enum.Material.Metal
+        end
     end
 end
 function Equipment.unrack(level:number,progress:number,tilt:number,drift:number,rom:number)
