@@ -116,7 +116,7 @@ action.OnServerEvent:Connect(function(p:Player,key:unknown,value:unknown)
         elseif key=="Pause" then s.paused=not s.paused
         elseif key=="F" and p.Character then
             local fatigue=s.sim.fatigue
-            s.sim=Physics.new(s.weight,s.grip,s.paused,Athletes.begin(p))
+            s.sim=Physics.new(s.weight,s.grip,s.paused,Athletes.begin(p),s.feet)
             s.sim.fatigue=fatigue
             s.sim.back,s.sim.core,s.sim.form=0,0,0
             s.sim.hint="Hold Q + E to set up"

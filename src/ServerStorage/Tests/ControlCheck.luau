@@ -2,7 +2,7 @@
 -- Run only in a Studio test: require(ControlCheck)(Exercise).
 type Keys = {[string]: boolean | number}
 type Module = {
-    new: (number,number,boolean) -> any,
+    new: (number,number,boolean,{[string]:number}?,number?) -> any,
     step: (any,Keys,number) -> (),
     prepare: (any,Keys,number) -> (),
 }
@@ -159,7 +159,35 @@ return function(M: Module)
         M.step(boost,{W=true,Shift=true},dt)
         check("New press rearms drive",boost.legs)
     end
-    for _,run in {prep,lift,vertical,legs} do
+    local function stances()
+        local function sway(feet:number?):number
+            local s=M.new(80,0,false,nil,feet)
+            for _=1,60 do M.step(s,{S=true},dt) end
+            return s.peakTilt
+        end
+        local function push(feet:number,shift:boolean,drive:number):number
+            local s=M.new(80,0,false,{rom=1,control=1,grip=1,endurance=1,bottom=1,top=1,drive=drive},feet)
+            s.phase="Pause"
+            s.elapsed=.1
+            s.height=0
+            s.effort=1
+            M.step(s,{W=true,Shift=shift},dt)
+            M.step(s,{W=true,Shift=shift},dt)
+            return s.force
+        end
+        local f,n,t=sway(-1),sway(0),sway(1)
+        metrics.stanceTilt80={forward=f,neutral=n,tucked=t}
+        check("Default is neutral",sway(nil)==n)
+        check("Foot position changes bar sway",f<n and n<t)
+        local a,b,c=push(-1,true,1),push(0,true,1),push(1,true,1)
+        local base=push(0,false,1)
+        metrics.stanceForce80={forward=a,neutral=b,tucked=c,base=base}
+        check("Drive by stance",math.abs(a/base-1.12)<.001 and math.abs(b/base-1.16)<.001 and math.abs(c/base-1.20)<.001)
+        check("No extra force without Shift",math.abs(push(-1,false,1)-base)<.001 and math.abs(push(1,false,1)-base)<.001)
+        check("Fatigued legs still help",push(-1,true,.55)>base and push(1,true,.55)<c)
+        check("Reject unknown stance",not pcall(M.new,80,0,false,nil,2))
+    end
+    for _,run in {prep,lift,vertical,legs,stances} do
         local ok,err=pcall(run)
         if not ok then check(tostring(err),false) end
     end

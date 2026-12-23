@@ -50,7 +50,7 @@ function UI.build(send:(string,any?)->())
     gui.ResetOnSpawn=false
     gui.Enabled=false
     gui.Parent=P:WaitForChild("PlayerGui")
-    local setup=box(gui,"Loadout",0,0,320,551,dark,15)
+    local setup=box(gui,"Loadout",0,0,320,578,dark,15)
     setup.AnchorPoint=Vector2.new(0,.5)
     setup.Position=UDim2.new(0,22,.5,0)
     box(setup,"Stripe",20,20,5,20,red,2)
@@ -71,10 +71,13 @@ function UI.build(send:(string,any?)->())
     local grip=selector("Grip","Grip width",260)
     local rack=selector("Rack","Rack height",305)
     local feet=selector("Feet","Foot position",350)
-    local sensitivity=selector("Sensitivity","Mouse sensitivity",395)
+    feet.Name="FootPosition"
+    local footTip=label(setup,"",18,388,284,25,14,mint,true)
+    footTip.Name="FootTradeoff"
+    local sensitivity=selector("Sensitivity","Mouse sensitivity",422)
     sensitivity.Name="Sensitivity"
-    button(setup,"F    Lie down",20,452,280,48,true,function() send("F",nil) end)
-    button(setup,"R    Leave bench",20,507,280,32,false,function() send("R",nil) end)
+    button(setup,"F    Lie down",20,479,280,48,true,function() send("F",nil) end)
+    button(setup,"R    Leave bench",20,534,280,32,false,function() send("R",nil) end)
     local stats=box(gui,"Set",18,14,280,102,dark,12)
     local headline=label(stats,"",16,9,254,24,14,muted)
     local score=label(stats,"",15,36,258,45,26)
@@ -154,6 +157,7 @@ function UI.build(send:(string,any?)->())
             grip.Text=({"Narrow","Standard","Wide"})[v[4]+2].."   ›"
             rack.Text=({"Low","Medium","High"})[v[3]+2].."   ›"
             feet.Text=({"Forward","Neutral","Tucked"})[v[5]+2].."   ›"
+            footTip.Text=({"Steadier bar  /  Less leg drive","Balanced stability and leg drive","More sway  /  Stronger leg drive"})[v[5]+2]
             step.Text="Step  "..increment.." kg"
             pause.Text=if v[6] then "Pause  ON" else "Pause  OFF"
             local list={}

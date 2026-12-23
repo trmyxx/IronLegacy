@@ -5,7 +5,7 @@ type Phase = "Top" | "Lower" | "Pause" | "Press" | "Failed"
 type Keys = {Q:boolean?,E:boolean?,W:boolean?,S:boolean?,Shift:boolean?,Mouse:number?}
 export type State = {
     athlete: { [string]: number }?, peakTilt:number, peakDrift:number, slowest:number, begun:boolean,
-    phase: Phase, weight: number, grip: number, paused: boolean,
+    phase: Phase, weight: number, grip: number, paused: boolean, feet:number,
     height: number, tilt: number, drift: number, fatigue: number, reps: number,
     effort: number, legs: boolean, hint: string, failure: string,
     back:number, core:number, form:number, unrack:number, rollSpeed:number, force:number,
@@ -16,10 +16,12 @@ local function unit(x: number): number
     return math.clamp(x, 0, 1)
 end
 
-function Exercise.new(weight: number, grip: number, paused: boolean, athlete: { [string]: number }?): State
+function Exercise.new(weight: number, grip: number, paused: boolean, athlete: { [string]: number }?, feet:number?): State
     assert(weight >= 20 and weight <= 500 and math.abs(grip) <= 1, "Invalid bench setup")
+    local stance=feet or 0
+    assert(stance==-1 or stance==0 or stance==1,"Invalid foot position")
     return {
-        athlete=athlete,peakTilt=0,peakDrift=0,slowest=0,begun=false,
+        feet=stance,athlete=athlete,peakTilt=0,peakDrift=0,slowest=0,begun=false,
         weight=weight, grip=grip, paused=paused, phase="Top",
         back=.7,core=.8,form=1,unrack=0,rollSpeed=0,force=0,
         height=1, tilt=0, drift=0, fatigue=0, reps=0, effort=0,
@@ -69,7 +71,8 @@ local function steer(s: State, keys: Keys, dt: number, load: number)
     local damping=1.55*(1-hard)^2+.18
     local profile=s.athlete
     local control=if profile then profile.control*profile.grip else 1
-    local accel=roll/math.max(.65,control)+tiltInput*2.35-s.tilt*damping
+    -- Change the disturbance, not the player's mouse sensitivity.
+    local accel=roll*(1+.15*s.feet)/math.max(.65,control)+tiltInput*2.35-s.tilt*damping
     s.rollSpeed+=(accel-s.rollSpeed)*math.min(dt*19,1)
     s.tilt=math.clamp(s.tilt+dt*s.rollSpeed,-1,1)
     -- Follow the inclined path. Abrupt reversals, poor setup and roll waste force.
@@ -198,14 +201,15 @@ function Exercise.step(s: State, keys: Keys, dt: number)
         local grip=1-.046*math.abs(s.grip)+s.grip*.019
         local precision=1+.065*unit(1-math.max(math.abs(s.drift),math.abs(s.tilt))/.31)
         local force=111*grip*precision*(1-.53*s.fatigue)*stability*(1-.17*sticking)
-        local drive=if s.legs then 1.16 else 1
+        -- Strength and fatigue scale the extra impulse only, never the base press.
+        local bonus=if s.legs then .16+.04*s.feet else 0
         if profile then
             -- Different muscles limit the first push and the lockout.
             local mix=unit((s.height-.18)/.62)
             force*=profile.bottom+(profile.top-profile.bottom)*mix
-            if s.legs then drive*=profile.drive end
+            bonus*=profile.drive
         end
-        s.force=force*s.effort*drive
+        s.force=force*s.effort*(1+bonus)
         local reserve=s.force-s.weight
         local target=(if down then -.86 else math.clamp(reserve/39,-.64,1.33))/travel
         s.slowest=math.max(s.slowest,s.elapsed)
