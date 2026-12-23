@@ -40,7 +40,7 @@ local function sync(r:any,details:boolean?)
     local s=A.summary(r.data)
     local p=r.player
     p:SetAttribute("Readiness",math.round(s.readiness))
-    if not r.busy and p.Character then Appearance.apply(p.Character,s) end
+    if not r.busy and p.Character and p:HasAppearanceLoaded() then Appearance.apply(p.Character,s) end
     if details then
         s.nextRest=math.max(0,r.nextRest-now)
         s.status=r.state
@@ -168,8 +168,9 @@ local function integer(v:any,low:number,high:number):boolean
 end
 event.OnServerEvent:Connect(function(p:Player,key:any,x:any,y:any)
     local r=records[p]
-    if not r or r.busy or r.closing or not r.data or time()<r.limit then return end
-    r.limit=time()+.1
+    if not r or r.busy or r.closing or not r.data then return end
+    if time()<r.limit and key~="Read" then return end
+    if key~="Read" then r.limit=time()+.1 end
     if key=="Read" then
         if time()<r.refresh then return end
         r.refresh=time()+.65

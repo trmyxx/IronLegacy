@@ -2,12 +2,17 @@
 -- Derive each adjustment from the avatar's original measurements, never from the previous pump.
 local Tween=game:GetService("TweenService")
 local Appearance={}
-local originals:{[Instance]:any}=setmetatable({}, {__mode="k"}) :: any
-local sizes:{[BasePart]:Vector3}=setmetatable({}, {__mode="k"}) :: any
+-- Store the baseline on the rig so Lua GC cannot discard it between updates.
+local baseValue="IronOriginalValue"
+local baseSize="IronOriginalSize"
 local palette={Color3.fromHex("F34D60"),Color3.fromHex("79BFFF")}
 local function source(item:Instance,value:any):any
-    if originals[item]==nil then originals[item]=value end
-    return originals[item]
+    local before=item:GetAttribute(baseValue)
+    if before==nil then
+        item:SetAttribute(baseValue,value)
+        return value
+    end
+    return before
 end
 local function effect(g:any):number
     return math.clamp((g.mass-20)*.004+g.pump*.0012,0,.21)
@@ -15,8 +20,8 @@ end
 local function shape(c:Model,name:string,dx:number,dy:number,dz:number)
     local part=c:FindFirstChild(name)
     if not part or not part:IsA("BasePart") then return end
-    local start=sizes[part] or part.Size
-    sizes[part]=start
+    local start=part:GetAttribute(baseSize) or part.Size
+    if part:GetAttribute(baseSize)==nil then part:SetAttribute(baseSize,start) end
     local target=start*Vector3.new(1+dx,1+dy,1+dz)
     if (target-part.Size).Magnitude>.0004 then
         Tween:Create(part,TweenInfo.new(.32,Enum.EasingStyle.Sine),{Size=target}):Play()
@@ -53,11 +58,27 @@ function Appearance.apply(c:Model,s:any)
         end
     end
     if hum.RigType~=Enum.HumanoidRigType.R15 then return end
+    local height=hum:FindFirstChild("BodyHeightScale")
+    if height and height:IsA("NumberValue") and hum.AutomaticScalingEnabled then
+        local base:number=source(height,height.Value)
+        local target=base*(1+.025*b.height)
+        if math.abs(height.Value-target)>.0001 then
+            -- Roblox recalculates the R15 rig and accessory offsets when the scale changes.
+            for _,p in c:GetChildren() do
+                local original=p:GetAttribute(baseSize)
+                if p:IsA("BasePart") and original then
+                    p.Size=original
+                    p:SetAttribute(baseSize,nil)
+                end
+            end
+            height.Value=target
+        end
+    end
     local g=s.groups
     local chest,back,shoulder=effect(g[1]),effect(g[2]),effect(g[3])
     local arms,forelegs=.35*effect(g[4])+.65*effect(g[5]),effect(g[7])
     local bulk=.029*b.build
-    local h=.016*b.height
+    local h=if height and hum.AutomaticScalingEnabled then 0 else .016*b.height
     shape(c,"UpperTorso",bulk+.033*b.shoulders+.35*shoulder+.37*back+.28*chest,h,bulk+.72*chest+.28*back)
     shape(c,"LowerTorso",bulk*.8+.52*effect(g[8]),h,bulk+effect(g[8]))
     for _,side in {"Left","Right"} do
