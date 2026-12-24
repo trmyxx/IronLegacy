@@ -101,6 +101,37 @@ return function(M:any)
         local s=M.summary(p)
         assert(s.readiness==100 and s.overload==0 and s.groups[1].pump==0 and s.technique>0)
     end)
+    check("local recovery follows the slowest muscle",function()
+        local p=M.new(100)
+        assert(M.summary(p).recoverySeconds==0)
+        local m=p.muscles["Chest/Upper"]
+        m.fatigue=12
+        m.endurance=0
+        p.muscles["Chest/Middle"].fatigue=15
+        local s=M.summary(p)
+        assert(s.groups[1].recoverySeconds==60 and s.groups[2].recoverySeconds==0)
+        M.rest(p,100)
+        assert(M.summary(p).recoverySeconds==35)
+        M.recover(p,135)
+        assert(M.summary(p).recoverySeconds==0)
+    end)
+    check("global recovery includes overload and fatigue",function()
+        local p=M.new(100)
+        p.fatigue=12
+        p.overload=12
+        assert(M.summary(p).recoverySeconds==100)
+        M.recover(p,160)
+        assert(M.summary(p).recoverySeconds==40)
+        M.recover(p,200)
+        assert(M.summary(p).recoverySeconds==0)
+    end)
+    check("no finite estimate for a stalled muscle",function()
+        local p=M.new(100)
+        local m=p.muscles["Chest/Upper"]
+        m.recovery,m.endurance,m.fatigue=0,0,5
+        local s=M.summary(p)
+        assert(s.recoverySeconds==-1 and s.groups[1].recoverySeconds==-1)
+    end)
     check("RIR calibration",function()
         local p=M.new(100)
         assert(M.guess(p,1,2)==0 and M.guess(p,6,6)==0 and p.awareness==0)

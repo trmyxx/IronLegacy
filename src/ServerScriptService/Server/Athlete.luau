@@ -78,11 +78,20 @@ function Athlete.valid(p:any):boolean
     return true
 end
 
+local fatigueRate,overloadRate=.20,.12
+local function muscleRate(m:Stats):number
+    return .008*m.recovery+.004*m.endurance
+end
+local function secondsLeft(amount:number,rate:number):number
+    if amount<=0 then return 0 end
+    if rate<=0 then return math.huge end
+    return math.ceil(amount/rate-1e-9)
+end
 local function recoverSeconds(p:Profile,dt:number)
-    p.fatigue=math.max(0,p.fatigue-dt*.20)
-    p.overload=math.max(0,p.overload-dt*.12)
+    p.fatigue=math.max(0,p.fatigue-dt*fatigueRate)
+    p.overload=math.max(0,p.overload-dt*overloadRate)
     for _,m in p.muscles do
-        local rate=.008*m.recovery+.004*m.endurance
+        local rate=muscleRate(m)
         m.fatigue=math.max(0,m.fatigue-dt*rate)
         m.pump=math.max(0,m.pump-dt*.35)
     end
@@ -139,18 +148,23 @@ function Athlete.summary(p:Profile):any
     local list = {} :: {any}
     local totals:Stats={}
     local peak=0
+    local remaining=math.max(secondsLeft(p.fatigue,fatigueRate),secondsLeft(p.overload,overloadRate))
     for _,g in groups do
         local avg=mean(p,g.name)
         for k,v in avg do totals[k]=(totals[k] or 0)+v end
         local group:any=avg
         group.name=g.name
         group.parts={}
+        local longest=0
         for _,name in g.parts do
             local part:any=table.clone(p.muscles[g.name.."/"..name])
             part.name=name
             peak=math.max(peak,part.fatigue)
+            longest=math.max(longest,secondsLeft(part.fatigue,muscleRate(part)))
             table.insert(group.parts,part)
         end
+        group.recoverySeconds=if longest==math.huge then -1 else longest
+        remaining=math.max(remaining,longest)
         table.insert(list,group)
     end
     for k,v in totals do totals[k]=v/#groups end
@@ -161,6 +175,7 @@ function Athlete.summary(p:Profile):any
         coordination=totals.activation+p.skills.Bench*.1,grip=p.muscles["Forearms/Grip"].strength,
         power=.68*totals.strength+.32*totals.activation,stability=totals.stability,fatigue=p.fatigue,
         readiness=percent(100-.48*p.fatigue-.36*peak-.34*p.overload),
+        recoverySeconds=if remaining==math.huge then -1 else remaining,
         technique=p.skills.Bench,awareness=p.awareness,reps=p.reps,sets=p.sets,overload=p.overload,
         competition=p.competition,reputation=p.reputation,rest=if p.sets>0 then p.updated-p.lastSet else 0}
 end

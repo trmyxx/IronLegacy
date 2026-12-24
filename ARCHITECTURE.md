@@ -36,6 +36,8 @@ tags: [разработка, жим]
 
 ## Профиль спортсмена в снимке Studio
 
+Athlete.summary рассчитывает recoverySeconds в секундах для каждой группы по самой медленно восстанавливающейся мышце. Общий прогноз берёт максимум по группам, общей усталости и перегрузке. Отсчёт предполагает отсутствие новой нагрузки. Памп не влияет на готовность. Ноль отображается как Ready, отсутствие конечного прогноза как прочерк. Поля вычисляются для интерфейса и не сохраняются. Активный отдых применяет 25 секунд восстановления, повторно доступен через 30 секунд. Профиль на вкладках Overview и Muscle groups обновляется примерно каждые 2,5 секунды.
+
 - `ServerScriptService.Server` — модули Athlete (модификаторы и восстановление), AthleteService (сессия и результаты подходов), AthleteAppearance (телосложение) и ProgressStore (хранение). BenchService получает модификаторы при начале подхода.
 - `ReplicatedStorage.Remotes.AthleteState` — RemoteEvent. В StarterPlayerScripts.Controllers находятся LocalScript AthleteController (клавиша P) и ModuleScript AthleteUI.
 - В ServerStorage.Tests модули AthleteCheck, ProgressStoreCheck и TrainingCheck проверяют профиль, хранение и совместимость с Exercise. Последний проверяется через `require(TrainingCheck)(Athlete, Exercise, ProgressStore)` с загруженными модулями.

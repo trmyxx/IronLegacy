@@ -49,6 +49,10 @@ end
 local function pct(v:number):string return string.format("%d%%",math.round(v)) end
 local function n(v:number):string return string.format("%.2f",v) end
 local function timeLabel(v:number):string return string.format("%02d:%02d",math.floor(v/60),v%60) end
+local function recoveryLabel(seconds:number?):string
+    if not seconds or seconds<0 then return "—" end
+    return if seconds==0 then "Ready" else timeLabel(seconds)
+end
 local function overview(p:Frame,d:any,send:any)
     local hero=box(p,"Readiness",0,0,262,348,panel)
     label(hero,"TRAINING READINESS",20,18,224,20,12,soft)
@@ -59,8 +63,10 @@ local function overview(p:Frame,d:any,send:any)
         label(hero,row[1],20,112+36*i,148,24,14,soft)
         label(hero,row[2],160,112+36*i,82,24,15,white,"R")
     end
+    label(hero,"Full recovery",20,256,142,24,14,soft)
+    label(hero,recoveryLabel(d.recoverySeconds),156,256,86,24,15,mint,"R")
     local cool=d.nextRest>0
-    button(hero,if cool then "Recovery in  "..d.nextRest.."s" else "Active rest    +25s",18,284,226,44,if cool then slate else red,function()
+    button(hero,if cool then "Rest available in  "..d.nextRest.."s" else "Active rest    +25s",18,284,226,44,if cool then slate else red,function()
         if not cool then send("Rest") end
     end)
     for i,row in {{"BODY MASS",n(d.weight).." kg"},{"MUSCLE MASS",n(d.mass).." kg"},{"BENCH REPS",tostring(d.reps)}} do
@@ -215,7 +221,8 @@ function UI.start(send:any)
                 else "Complete your first bench set to train strength and technique."
         elseif page==2 then
             groups(body,data,sel,function(i:number) sel=i draw() end)
-            footer.Text="Select a group to see each muscle. Percentages show fatigue and temporary pump."
+            local group=data.groups[sel]
+            footer.Text=group.name.." recovery    "..recoveryLabel(group.recoverySeconds).."     /     Based on the last muscle to recover at rest."
         else
             build(body,data,function(k:string,x:any) applied=true send(k,x) end)
             footer.Text="Longer arms add travel. A heavier frame trades endurance for strength. Apply to update your portrait."
