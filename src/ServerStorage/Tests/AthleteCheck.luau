@@ -94,6 +94,29 @@ return function(M:any)
         local narrow,wide=M.summary(a).groups,M.summary(b).groups
         assert(narrow[5].fatigue>wide[5].fatigue and narrow[1].fatigue<wide[1].fatigue)
     end)
+    check("leg recruitment respects individual muscle weights",function()
+        local p=M.new(100)
+        M.train(p,{Legs={1,0,.5}},1,8)
+        local muscles=p.muscles
+        local quads,glutes=muscles["Legs/Quads"],muscles["Legs/Glutes"]
+        assert(quads.fatigue>glutes.fatigue and glutes.fatigue>0)
+        assert(quads.strength>glutes.strength and glutes.strength>25)
+        assert(muscles["Legs/Hamstrings"].fatigue==0 and muscles["Legs/Calves"].fatigue==0)
+        assert(muscles["Chest/Middle"].fatigue==0 and M.valid(p))
+    end)
+    check("tired legs do not block isolated biceps training",function()
+        local p=M.new(100)
+        M.train(p,{Legs={1}},0,90)
+        local quad=p.muscles["Legs/Quads"]
+        local before=quad.fatigue
+        assert(before>80)
+        M.train(p,{Biceps={1}},1,5)
+        local arm=p.muscles["Biceps/Long head"]
+        assert(arm.strength>25 and arm.fatigue>0)
+        assert(quad.fatigue==before and quad.strength==25)
+        assert(p.skills.Bench==0 and p.reps==0 and p.sets==0 and p.lastSet==0)
+        assert(M.valid(p))
+    end)
     check("phase specific training",function()
         local p=M.new(100)
         M.train(p,{Triceps={1,1,1}},1,0)
