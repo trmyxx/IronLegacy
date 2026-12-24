@@ -48,7 +48,7 @@ end
 local function record(s:Session)
     local rec=profiles[s.owner]
     if s.mode=="Lift" or s.mode=="Fail" then
-        Athletes.finish(s.owner,s.sim)
+        if not Athletes.finish(s.owner,s.sim) then return end
         rec.sets+=1
         rec.lastReps=s.sim.reps
         rec.lastWeight=s.weight

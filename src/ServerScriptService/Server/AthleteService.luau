@@ -131,12 +131,12 @@ function Service.begin(p:Player)
     r.started=time()
     return A.modifiers(r.data)
 end
-function Service.finish(p:Player,sim:any)
+function Service.finish(p:Player,sim:any):boolean
     local r=records[p]
-    if not r or not r.started then return end
+    if not r or not r.started then return false end
     local duration=time()-r.started
     r.started=nil
-    if not sim.begun and sim.phase~="Failed" then return end
+    if not sim.begun and sim.phase~="Failed" then return false end
     local accuracy=math.clamp(1-.85*sim.peakTilt-.65*sim.peakDrift,0,1)
     local result:any=A.finish(r.data,{weight=sim.weight,grip=sim.grip,reps=sim.reps,form=sim.form,
         fatigue=sim.fatigue,failed=sim.phase=="Failed",reason=sim.failure,accuracy=accuracy,seconds=duration},os.time())
@@ -150,6 +150,7 @@ function Service.finish(p:Player,sim:any)
     if not result.pending and sim.phase=="Failed" then result.rir=0 result.rpe=10 end
     r.result=result
     r.notify=true
+    return true
 end
 function Service.release(p:Player)
     local r=records[p]
