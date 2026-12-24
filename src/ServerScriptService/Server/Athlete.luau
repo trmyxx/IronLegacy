@@ -177,7 +177,8 @@ function Athlete.summary(p:Profile):any
         readiness=percent(100-.48*p.fatigue-.36*peak-.34*p.overload),
         recoverySeconds=if remaining==math.huge then -1 else remaining,
         technique=p.skills.Bench,awareness=p.awareness,reps=p.reps,sets=p.sets,overload=p.overload,
-        competition=p.competition,reputation=p.reputation,rest=if p.sets>0 then p.updated-p.lastSet else 0}
+        competition=p.competition,reputation=p.reputation,hasAttempt=p.lastSet>0,
+        rest=if p.lastSet>0 then p.updated-p.lastSet else 0}
 end
 
 -- Reusable local training response. An absent group receives no stimulus.
@@ -205,6 +206,8 @@ function Athlete.finish(p:Profile,info:SetInfo,now:number)
     local capacity=100*math.min(mods.bottom,mods.top)*(1-.53*info.fatigue)*(.65+.35*quality)
     local rir=if info.failed then 0 else math.clamp(math.floor((capacity-info.weight)/5+.5),0,5)
     local reason=if info.failed then info.reason else "Completed"
+    -- A recorded attempt starts rest even if the bar never reaches lockout.
+    p.lastSet=p.updated
     if info.reps<1 then
         if info.failed then
             Athlete.train(p,bench,0,4+info.fatigue*8)
@@ -232,7 +235,6 @@ function Athlete.finish(p:Profile,info:SetInfo,now:number)
     p.skills.Bench=percent(p.skills.Bench+gain*quality*2*(1-p.skills.Bench/100))
     p.reps+=info.reps
     p.sets+=1
-    p.lastSet=p.updated
     return {rir=rir,rpe=10-rir,gain=gain,reason=reason}
 end
 function Athlete.guess(p:Profile,actual:number,guessed:number):number

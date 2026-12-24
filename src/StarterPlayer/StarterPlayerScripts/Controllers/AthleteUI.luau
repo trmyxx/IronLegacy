@@ -59,7 +59,7 @@ local function overview(p:Frame,d:any,send:any)
     local col=if d.readiness>65 then mint else amber
     label(hero,pct(d.readiness),18,40,220,64,48,col)
     bar(hero,20,115,222,d.readiness,col)
-    for i,row in {{"Fatigue",pct(d.fatigue)},{"Overload",pct(d.overload)},{"Rest since set",if d.sets>0 then timeLabel(d.rest) else "—"}} do
+    for i,row in {{"Fatigue",pct(d.fatigue)},{"Overload",pct(d.overload)},{"Rest since attempt",if d.hasAttempt then timeLabel(d.rest) else "—"}} do
         label(hero,row[1],20,112+36*i,148,24,14,soft)
         label(hero,row[2],160,112+36*i,82,24,15,white,"R")
     end
@@ -193,7 +193,7 @@ function UI.start(send:any)
     shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     label(main,"ATHLETE",24,13,198,40,26)
     label(main,"IRON  /  LEGACY",171,14,195,40,13,red)
-    local state=label(main,"",472,14,272,40,13,mint,"R")
+    local state=label(main,"",380,14,364,40,13,mint,"R")
     local body=box(main,"Content",24,128,788,348,nil)
     local footer=label(main,"",24,483,786,30,13,soft)
     local toast=box(gui,"SetReview",0,0,524,125,night)
@@ -211,7 +211,7 @@ function UI.start(send:any)
         for i,t in tabs do t.BackgroundColor3=rgb(if i==page then red else slate) end
         if not data then label(body,"Loading athlete…",0,90,788,72,22,white,"C") return end
         lastDraw=time()
-        state.Text=string.upper(data.status).."    /    "..data.sets..(if data.sets==1 then " SET" else " SETS")
+        state.Text=string.upper(data.status).."    /    "..data.sets..(if data.sets==1 then " SET WITH REPS" else " SETS WITH REPS")
         state.TextColor3=rgb(if data.status=="Session only" or data.status=="Retrying save" then amber else mint)
         if page==1 then
             overview(body,data,send)
