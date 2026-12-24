@@ -69,20 +69,22 @@ local function overview(p:Frame,d:any,send:any)
     button(hero,if cool then "Rest available in  "..d.nextRest.."s" else "Active rest    +25s",18,284,226,44,if cool then slate else red,function()
         if not cool then send("Rest") end
     end)
-    for i,row in {{"BODY MASS",n(d.weight).." kg"},{"MUSCLE MASS",n(d.mass).." kg"},{"BENCH REPS",tostring(d.reps)}} do
+    for i,row in {{"BODY MASS",n(d.weight).." kg"},{"MUSCLE MASS",n(d.mass).." kg"},{"TOTAL REPS",tostring(d.reps)}} do
         local c=box(p,"Stat",278+(i-1)*174,0,162,93,panel)
         label(c,row[1],14,13,140,22,11,soft)
         label(c,row[2],14,38,140,38,23)
     end
     local metrics=box(p,"Metrics",278,108,510,240,panel)
-    for i,row in {{"Strength",d.strength},{"Endurance",d.endurance},{"Coordination",d.coordination},{"Grip",d.grip},
-        {"Power",d.power},{"Stability",d.stability},{"Bench technique",d.technique},{"Body awareness",d.awareness}} do
-        local x,y=18+((i-1)%2)*250,12+math.floor((i-1)/2)*56
+    for i,row in {
+        {"Strength",d.strength},{"Endurance",d.endurance},{"Coordination",d.coordination},{"Grip",d.grip},
+        {"Power",d.power},{"Stability",d.stability},{"Bench technique",d.technique},{"Squat technique",d.squatTechnique},{"Body awareness",d.awareness}} do
+        local x,y=18+((i-1)%2)*250,5+math.floor((i-1)/2)*46
         label(metrics,tostring(row[1]),x,y,165,28,14)
         local v=row[2] :: number
         label(metrics,n(v),x+158,y,64,28,14,soft,"R")
-        bar(metrics,x,y+33,222,v,if i>=7 then mint else red)
+        bar(metrics,x,y+29,222,v,if i>=7 then mint else red)
     end
+    label(metrics,string.format("Bench  %d    /    Squat  %d",d.reps-d.squatReps,d.squatReps),268,189,222,32,14,mint)
 end
 local function groups(p:Frame,d:any,selected:number,choose:any)
     for i,g in d.groups do
@@ -216,9 +218,9 @@ function UI.start(send:any)
         if page==1 then
             overview(body,data,send)
             local last=data.last
-            footer.Text=if last then string.format("LAST SET     %g kg   ×   %d     /     %s     /     %s",last.weight,last.reps,last.reason,
+            footer.Text=if last then string.format("%s     %g kg   ×   %d     /     %s     /     %s",string.upper(last.exercise or "Bench"),last.weight,last.reps,last.reason,
                 if last.pending then "Rate your reps in reserve after the set" elseif last.rir then "RIR "..last.rir.."    RPE "..last.rpe else "No credit")
-                else "Complete your first bench set to train strength and technique."
+                else "Complete a set to train strength and technique."
         elseif page==2 then
             groups(body,data,sel,function(i:number) sel=i draw() end)
             local group=data.groups[sel]
@@ -235,7 +237,7 @@ function UI.start(send:any)
         local version=stamp
         toast:ClearAllChildren()
         toast.Visible=not shade.Visible and not player:GetAttribute("AtBench")
-        label(toast,string.format("BENCH     /     %g kg  ×  %d",d.weight,d.reps),18,7,313,29,16)
+        label(toast,string.format("%s     /     %g kg  ×  %d",string.upper(d.exercise or "Bench"),d.weight,d.reps),18,7,313,29,16)
         label(toast,if d.gain>0 then "TRAINING  +"..n(d.gain) else "NO CREDIT",282,7,180,29,13,if d.gain>0 then mint else amber,"R")
         button(toast,"×",476,7,32,29,slate,function() review=nil toast.Visible=false end)
         if d.pending then

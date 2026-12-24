@@ -7,6 +7,8 @@ local bridge=rs:WaitForChild("IronPairBridge")
 local prompt=workspace.Gym.Bench.Use.Train
 local shaft=workspace.Gym.Bar.Shaft
 local d={}
+local squat={}
+rs.Remotes.SquatState.OnClientEvent:Connect(function(data) squat=data end)
 rs.Remotes.BenchState.OnClientEvent:Connect(function(...) d={...} end)
 local function send(k,v) rs.Remotes.BenchAction:FireServer(k,v) end
 local function waitFor(fn)
@@ -90,6 +92,32 @@ local function act(key,arg)
     elseif key=="exit" then
         send("R",true)
         waitFor(function() return d[1]=="Exit" and prompt.Enabled end)
+    elseif key=="squatStart" then
+        local t=workspace.Gym.Squat.Use.Train
+        t:InputHoldBegin()
+        task.wait(.25)
+        t:InputHoldEnd()
+        waitFor(function() return squat.mode=="Setup" end)
+        rs.Remotes.SquatAction:FireServer("Weight",50)
+        waitFor(function() return squat.weight==50 end)
+        rs.Remotes.SquatAction:FireServer("F",true)
+        waitFor(function() return squat.mode=="Lift" end)
+    elseif key=="foreignSquat" then
+        rs.Remotes.SquatAction:FireServer("R",true)
+        task.wait(.8)
+        assert(d[1]=="Lift" and d[2]==60 and d[10]==1)
+    elseif key=="squatRep" then
+        local act=rs.Remotes.SquatAction
+        assert(squat.mode=="Lift" and squat.weight==50)
+        act:FireServer("S",true)
+        waitFor(function() return squat.phase=="Bottom" end)
+        act:FireServer("S",false)
+        act:FireServer("W",true)
+        waitFor(function() return squat.reps==1 end)
+        local result={weight=squat.weight,reps=squat.reps}
+        act:FireServer("R",true)
+        waitFor(function() return squat.mode=="Exit" and workspace.Gym.Squat.Use.Train.Enabled end)
+        return result
     elseif key=="leave" then
         local test=game:GetService("StudioTestService")
         assert(test:CanLeaveTest())

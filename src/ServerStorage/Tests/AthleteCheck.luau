@@ -94,6 +94,33 @@ return function(M:any)
         local narrow,wide=M.summary(a).groups,M.summary(b).groups
         assert(narrow[5].fatigue>wide[5].fatigue and narrow[1].fatigue<wide[1].fatigue)
     end)
+    check("squat credit is isolated and old profiles remain valid",function()
+        local p=M.new(100)
+        p.skills.Squat=nil
+        p.squatReps=nil
+        M.finish(p,set(2),105)
+        assert(M.valid(p) and M.summary(p).squatReps==0)
+        local before=p.skills.Bench
+        local chest=p.muscles["Chest/Middle"].strength
+        local legs=p.muscles["Legs/Quads"].strength
+        local rep:any=set(3)
+        rep.exercise="Squat"
+        M.finish(p,rep,120)
+        assert(M.valid(p) and p.reps==5 and p.squatReps==3)
+        assert(p.skills.Squat>0 and p.skills.Bench==before)
+        assert(p.muscles["Chest/Middle"].strength==chest and p.muscles["Legs/Quads"].strength>legs)
+        p.squatReps=6
+        assert(not M.valid(p))
+    end)
+    check("missed squat only fatigues the relevant groups",function()
+        local p=M.new(100)
+        local attempt:any=set(0,true)
+        attempt.exercise="Squat"
+        M.finish(p,attempt,110)
+        assert(p.muscles["Legs/Quads"].fatigue>0 and p.muscles["Chest/Middle"].fatigue==0)
+        assert(p.squatReps==0 and p.skills.Squat==0 and p.reps==0)
+        assert(M.squatModifiers(p).strength<1)
+    end)
     check("leg recruitment respects individual muscle weights",function()
         local p=M.new(100)
         M.train(p,{Legs={1,0,.5}},1,8)

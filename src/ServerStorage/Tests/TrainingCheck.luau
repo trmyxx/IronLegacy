@@ -63,6 +63,34 @@ return function(A:any,E:any,Store:any)
         local rested=cycle(p,80)
         assert(fresh.reps==1 and tired.reps==0 and rested.reps==1)
     end)
+    check("legacy bench progress survives the first squat and reload",function()
+        local memory:any={}
+        function memory:UpdateAsync(key:string,fn:any)
+            local v=fn(self[key])
+            if v then self[key]=v end
+            return v
+        end
+        local function open(id:string)
+            return Store.new(memory,91,id,A.valid)
+        end
+        local original=A.new(200)
+        original.skills.Squat=nil
+        original.squatReps=nil
+        original.skills.Bench=8
+        original.reps,original.sets=15,4
+        local old=open("old")
+        local legacy=old:load(200,function() return original end)
+        assert(old:save(201,legacy,true))
+        local session=open("upgrade")
+        local p=session:load(202,function() error("unexpected reset") end)
+        local rep={exercise="Squat",weight=60,grip=0,reps=3,failed=false,form=1,
+            accuracy=.9,fatigue=.2,seconds=10,reason=""}
+        A.finish(p,rep,212)
+        assert(session:save(213,p,true))
+        local loaded=open("reload"):load(214,function() error("unexpected reset") end)
+        assert(loaded.reps==18 and loaded.sets==5 and loaded.squatReps==3)
+        assert(loaded.skills.Bench==8 and loaded.skills.Squat>0 and A.valid(loaded))
+    end)
     check("save, session handoff and offline rest",function()
         local fake:any={}
         function fake:UpdateAsync(k:string,f:any)

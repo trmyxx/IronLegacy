@@ -14,15 +14,20 @@ local function segment(origin:Vector3,finish:Vector3,startLocal:Vector3,endLocal
     return CFrame.new((origin+finish)*.5)*rot*CFrame.new(-(startLocal+endLocal)*.5)
 end
 local function bind(character:Model,side:string,ik:IKControl)
-    local hand=character:FindFirstChild(side.."Hand")
+    local leg=ik:HasTag("SquatFootIK")
+    local hand=character:FindFirstChild(side..(if leg then "Foot" else "Hand"))
     local palm=hand and hand:FindFirstChild(side.."GripAttachment")
     local target=ik.Target
     local root=character:FindFirstChild("HumanoidRootPart")
-    if not (root and root:IsA("BasePart") and palm and palm:IsA("Attachment")
+    if not (root and root:IsA("BasePart") and hand and hand:IsA("BasePart")
         and target and target:IsA("Attachment")) then return end
+    if not leg and not (palm and palm:IsA("Attachment")) then return end
+    local offset=if palm and palm:IsA("Attachment") then palm.Position else Vector3.zero
     type JointData={joint: AnimationConstraint | Motor6D,origin:CFrame,tip:CFrame,inv:CFrame,base:CFrame,frame:CFrame}
     local joints:{JointData}={}
-    for _,name in {"Root","Waist",side.."Shoulder",side.."Elbow",side.."Wrist"} do
+    local chain=if leg then {"Root",side.."Hip",side.."Knee",side.."Ankle"}
+        else {"Root","Waist",side.."Shoulder",side.."Elbow",side.."Wrist"}
+    for _,name in chain do
         local j=character:FindFirstChild(name,true)
         if not j or not (j:IsA("AnimationConstraint") or j:IsA("Motor6D")) then return end
         local a,b
@@ -37,23 +42,25 @@ local function bind(character:Model,side:string,ik:IKControl)
         table.insert(joints,{joint=j,origin=a,tip=b,inv=b:Inverse(),base=CFrame.identity,frame=CFrame.identity})
     end
     local function reset()
-        for i=3,5 do
+        for i=#joints-2,#joints do
             local part=joints[i]
             if part.joint.Parent then part.joint.Transform=part.base end
         end
     end
     local applied=false
-    local upper,fore,wrist=joints[3],joints[4],joints[5]
+    local count=#joints
+    local upper,fore,wrist=joints[count-2],joints[count-1],joints[count]
     local l1=(fore.origin.Position-upper.tip.Position).Magnitude
     local l2=(wrist.origin.Position-fore.tip.Position).Magnitude
     if math.min(l1,l2)<.05 then return end
     local sign=if side=="Left" then 1 else -1
+    local squat=ik:HasTag("SquatHandIK")
     ik.Enabled=false
     local before=Run.PreAnimation:Connect(function()
         if applied then reset() applied=false end
     end)
     local after=Run.PreSimulation:Connect(function()
-        if not target.Parent or not palm.Parent or not root.Parent or not ik.Parent then return end
+        if not target.Parent or not hand.Parent or not root.Parent or not ik.Parent then return end
         local result=root.CFrame
         for _,part in joints do
             if not part.joint.Parent then return end
@@ -63,13 +70,14 @@ local function bind(character:Model,side:string,ik:IKControl)
         end
         local shaft=target.Parent :: BasePart
         local gripRotation=shaft.CFrame.Rotation*CFrame.Angles(0,sign*math.pi/2,0)*CFrame.Angles(math.pi,0,0)
-        local handFrame=CFrame.new(target.WorldPosition)*gripRotation*CFrame.new(-palm.Position)
+        local handFrame=if leg then target.WorldCFrame else CFrame.new(target.WorldPosition)*gripRotation*CFrame.new(-offset)
         local shoulder=upper.frame.Position
         local joint=(handFrame*wrist.tip).Position
         local ray=joint-shoulder
         local d=ray.Magnitude
         if d<.05 or d>4 then return end
-        local pole=Vector3.new(sign*.96,-.48,.90)
+        local pole=if leg then Vector3.new(sign*.24,.22,1)
+            elseif squat then Vector3.new(sign*.35,-1,-.65) else Vector3.new(sign*.96,-.48,.90)
         local bend=ray.Unit:Cross(pole):Cross(ray.Unit)
         if bend.Magnitude<.001 then return end
         local along=math.clamp((l1*l1-l2*l2+d*d)/(2*d),.02,d)
@@ -93,7 +101,7 @@ function grip.start()
     local active:{[Instance]:()->()}={}
     local function connect(object:Instance)
         if not object:IsA("IKControl") then return end
-        local side=if object.Name=="LeftHandBarGrip" then "Left" else "Right"
+        local side=if object.Name:sub(1,4)=="Left" then "Left" else "Right"
         -- Instances may arrive on different simulation frames when streaming.
         for _=1,30 do
             if active[object] or not object:IsDescendantOf(workspace) then return end
@@ -108,14 +116,16 @@ function grip.start()
             task.wait(.1)
         end
     end
-    Tags:GetInstanceAddedSignal("BenchHandIK"):Connect(connect)
-    Tags:GetInstanceRemovedSignal("BenchHandIK"):Connect(function(object)
-        local release=active[object]
-        if release then
-            active[object]=nil
-            release()
-        end
-    end)
-    for _,ik in Tags:GetTagged("BenchHandIK") do task.spawn(connect,ik) end
+    for _,tag in {"BenchHandIK","SquatHandIK","SquatFootIK"} do
+        Tags:GetInstanceAddedSignal(tag):Connect(connect)
+        Tags:GetInstanceRemovedSignal(tag):Connect(function(object)
+            local release=active[object]
+            if release then
+                active[object]=nil
+                release()
+            end
+        end)
+        for _,ik in Tags:GetTagged(tag) do task.spawn(connect,ik) end
+    end
 end
 return grip

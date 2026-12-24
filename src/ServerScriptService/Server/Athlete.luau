@@ -6,10 +6,10 @@ type Muscles = {[string]:Stats}
 export type Profile = {
     body:Stats, muscles:Muscles, skills:Stats, updated:number, lastSet:number,
     fatigue:number, overload:number, reps:number, sets:number, awareness:number,
-    competition:number, reputation:number,
+    competition:number, reputation:number, squatReps:number?,
 }
 export type SetInfo = {
-    weight:number, grip:number, reps:number, form:number, fatigue:number,
+    weight:number, grip:number, reps:number, form:number, fatigue:number, exercise:string?,
     failed:boolean, reason:string, accuracy:number, seconds:number,
 }
 local groups = {
@@ -28,6 +28,9 @@ local bench: {[string]:{number}} = {
     Biceps={.035,.03,.04}, Triceps={.64,.81,.76}, Forearms={.19,.14,.12,.32},
     Legs={.12,.06,.13,.03,.04,.055,.045}, Core={.16,.14,.22},
 }
+local squat:{[string]:{number}}={
+    Legs={1,.53,.92,.5,.23,.17,.12}, Core={.46,.48,.8}, Back={.1,.26,.14,.22,.48},
+}
 local baseline:Stats = {strength=25,mass=20,endurance=25,recovery=25,
     activation=25,stability=25,fatigue=0,pump=0}
 local keys = {} :: {[string]:boolean}
@@ -39,7 +42,7 @@ function Athlete.new(now:number):Profile
     local muscles:Muscles = {}
     for key in keys do muscles[key]=table.clone(baseline) end
     return {body={height=0,build=0,arms=0,legs=0,shoulders=0,look=0,hair=0,face=0},
-        skills={Bench=0}, muscles=muscles, updated=now,lastSet=0,
+        skills={Bench=0,Squat=0}, squatReps=0, muscles=muscles, updated=now,lastSet=0,
         fatigue=0,overload=0,reps=0,sets=0,awareness=0,competition=0,reputation=0}
 end
 
@@ -54,9 +57,16 @@ local function bounded(x:any,lo:number,hi:number,integer:boolean?):boolean
     return type(x)=="number" and x>=lo and x<=hi and (not integer or x%1==0)
 end
 local shape = Athlete.new(0)
+-- The original payload had a single skill and no split by exercise.
+local original:any=table.clone(shape)
+original.squatReps=nil
+original.skills={Bench=0}
 function Athlete.valid(p:any):boolean
-    if not matches(p,shape) or not matches(p.body,shape.body) or not matches(p.skills,shape.skills)
+    local legacy=matches(p,original)
+    if not legacy and not matches(p,shape) then return false end
+    if not matches(p.body,shape.body) or not matches(p.skills,if legacy then original.skills else shape.skills)
         or not matches(p.muscles,keys) or not bounded(p.skills.Bench,0,100) then return false end
+    if not legacy and (not bounded(p.skills.Squat,0,100) or not bounded(p.squatReps,0,1e11,true)) then return false end
     for k,v in p.body do
         if k=="hair" or k=="face" then
             if not bounded(v,0,1,true) then return false end
@@ -68,7 +78,7 @@ function Athlete.valid(p:any):boolean
     for _,k in {"updated","lastSet","competition","reputation","sets","reps"} do
         if not bounded(p[k],0,1e11,true) then return false end
     end
-    if p.lastSet>p.updated or p.sets>p.reps then return false end
+    if p.lastSet>p.updated or p.sets>p.reps or (p.squatReps or 0)>p.reps then return false end
     for _,m in p.muscles do
         if not matches(m,baseline) then return false end
         for k,v in m do
@@ -144,6 +154,19 @@ function Athlete.modifiers(p:Profile)
     }
 end
 
+function Athlete.squatModifiers(p:Profile)
+    local legs,core=mean(p,"Legs"),mean(p,"Core")
+    local loss=.0017*p.fatigue+.0018*p.overload
+    local skill=(p.skills.Squat or 0)*.0013
+    local function factor(v:number):number return math.clamp(1+v,.55,1.65) end
+    return {
+        strength=factor((legs.strength-25)*.013+(legs.mass-20)*.003+(legs.activation-25)*.004
+            -.0024*legs.fatigue+skill-loss),
+        control=factor((core.stability-25)*.012-.002*core.fatigue+skill-loss),
+        endurance=factor((legs.endurance-25)*.015-loss),
+        rom=factor(.04*p.body.legs+.012*p.body.height),
+    }
+end
 function Athlete.summary(p:Profile):any
     local list = {} :: {any}
     local totals:Stats={}
@@ -176,6 +199,7 @@ function Athlete.summary(p:Profile):any
         power=.68*totals.strength+.32*totals.activation,stability=totals.stability,fatigue=p.fatigue,
         readiness=percent(100-.48*p.fatigue-.36*peak-.34*p.overload),
         recoverySeconds=if remaining==math.huge then -1 else remaining,
+        squatTechnique=p.skills.Squat or 0,squatReps=p.squatReps or 0,
         technique=p.skills.Bench,awareness=p.awareness,reps=p.reps,sets=p.sets,overload=p.overload,
         competition=p.competition,reputation=p.reputation,hasAttempt=p.lastSet>0,
         rest=if p.lastSet>0 then p.updated-p.lastSet else 0}
@@ -201,38 +225,49 @@ function Athlete.train(p:Profile,loads:{[string]:{number}},gain:number,dose:numb
 end
 function Athlete.finish(p:Profile,info:SetInfo,now:number)
     Athlete.recover(p,now)
-    local mods=Athlete.modifiers(p)
+    local exercise=info.exercise or "Bench"
+    assert(exercise=="Bench" or exercise=="Squat","Unsupported exercise")
+    local isSquat=exercise=="Squat"
+    local target=if isSquat then squat else bench
+    local capacityBase
+    if isSquat then capacityBase=120*Athlete.squatModifiers(p).strength
+    else
+        local mods=Athlete.modifiers(p)
+        capacityBase=100*math.min(mods.bottom,mods.top)
+    end
     local quality=.45*info.form+.55*info.accuracy
-    local capacity=100*math.min(mods.bottom,mods.top)*(1-.53*info.fatigue)*(.65+.35*quality)
+    local capacity=capacityBase*(1-.53*info.fatigue)*(.65+.35*quality)
     local rir=if info.failed then 0 else math.clamp(math.floor((capacity-info.weight)/5+.5),0,5)
     local reason=if info.failed then info.reason else "Completed"
     -- A recorded attempt starts rest even if the bar never reaches lockout.
     p.lastSet=p.updated
     if info.reps<1 then
         if info.failed then
-            Athlete.train(p,bench,0,4+info.fatigue*8)
+            Athlete.train(p,target,0,4+info.fatigue*8)
             p.fatigue=percent(p.fatigue+3)
             p.overload=percent(p.overload+4)
         end
         return {rir=rir,rpe=10-rir,gain=0,reason=if info.failed then reason else "No reps"}
     end
-    local load=math.clamp(info.weight/100,.2,1.4)
+    local load=math.clamp(info.weight/(if isSquat then 120 else 100),.2,1.4)
     local volume=math.min(12,info.reps)
     local stress=(3+volume*1.55+math.min(45,info.seconds)*.08)*load
     local gain=(.11+.055*volume)*load*(.35+.65*quality)*(1-.005*p.fatigue)
         *(1-.008*p.overload)*(if info.failed then .48 else 1)
-    local loads=table.clone(bench)
-    if info.grip<0 then
+    local loads=table.clone(target)
+    if not isSquat and info.grip<0 then
         loads.Chest={.53,.7,.6}
         loads.Triceps={.88,1,.96}
-    elseif info.grip>0 then
+    elseif not isSquat and info.grip>0 then
         loads.Chest={.85,1.1,.95}
         loads.Triceps={.44,.61,.55}
     end
     Athlete.train(p,loads,gain,stress+info.fatigue*8+(if info.failed then 9 else 0))
     p.fatigue=percent(p.fatigue+stress*.52+info.fatigue*3+(if info.failed then 6 else 0))
     p.overload=percent(p.overload+math.max(0,p.fatigue-55)*.18+(if info.failed then 12 else 0))
-    p.skills.Bench=percent(p.skills.Bench+gain*quality*2*(1-p.skills.Bench/100))
+    local previous=p.skills[exercise] or 0
+    p.skills[exercise]=percent(previous+gain*quality*2*(1-previous/100))
+    if isSquat then p.squatReps=(p.squatReps or 0)+info.reps end
     p.reps+=info.reps
     p.sets+=1
     return {rir=rir,rpe=10-rir,gain=gain,reason=reason}

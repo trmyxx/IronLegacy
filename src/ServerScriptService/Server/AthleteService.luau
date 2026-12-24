@@ -125,21 +125,23 @@ function Service.reserve(p:Player):boolean
     p:SetAttribute("AtBench",true)
     return true
 end
-function Service.begin(p:Player)
+function Service.begin(p:Player,exercise:string?)
     local r=records[p]
     A.recover(r.data,os.time())
     r.started=time()
+    if exercise=="Squat" then return A.squatModifiers(r.data) end
     return A.modifiers(r.data)
 end
-function Service.finish(p:Player,sim:any):boolean
+function Service.finish(p:Player,sim:any,exercise:string?):boolean
     local r=records[p]
     if not r or not r.started then return false end
     local duration=time()-r.started
     r.started=nil
     if not sim.begun and sim.phase~="Failed" then return false end
-    local accuracy=math.clamp(1-.85*sim.peakTilt-.65*sim.peakDrift,0,1)
-    local result:any=A.finish(r.data,{weight=sim.weight,grip=sim.grip,reps=sim.reps,form=sim.form,
+    local accuracy=math.clamp(1-.85*sim.peakTilt-.65*(sim.peakDrift or 0),0,1)
+    local result:any=A.finish(r.data,{exercise=exercise,weight=sim.weight,grip=sim.grip or 0,reps=sim.reps,form=sim.form,
         fatigue=sim.fatigue,failed=sim.phase=="Failed",reason=sim.failure,accuracy=accuracy,seconds=duration},os.time())
+    result.exercise=exercise or "Bench"
     result.reps=sim.reps
     result.weight=sim.weight
     result.id=Http:GenerateGUID(false)
@@ -199,7 +201,14 @@ event.OnServerEvent:Connect(function(p:Player,key:any,x:any,y:any)
     else return end
     sync(r,true)
 end)
-function Service.start(cancel:(Player)->())
+-- All stations share one profile lifecycle, regardless of script start order.
+local stations:{(Player)->()}={}
+local function cancel(p:Player)
+    for _,release in stations do release(p) end
+end
+function Service.start(release:(Player)->())
+    table.insert(stations,release)
+    if #stations>1 then return end
     Players.PlayerAdded:Connect(join)
     Players.PlayerRemoving:Connect(function(p)
         cancel(p)
