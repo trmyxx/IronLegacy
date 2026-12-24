@@ -118,6 +118,14 @@ Athlete.summary рассчитывает recoverySeconds в секундах д�
 
 Equipment.load берёт ForgePlate и ForgeClamp из ServerStorage. На каждой стороне маркируются внутренний и наружный диски. Без шаблонов используется прежняя сборка. Для проверки запусти `art/forge/check.luau` на сервере одиночного Play при свободной скамье. Тест двигает гриф и возвращает 40 кг на средние крюки.
 
+## Боковые пролёты Training Hall
+
+`Workspace.Gym.ForgeWings` объединяет пролёты West и East, основание U03 и спинку Backrest. По 15 деталей двух боковых стен перенесены наружу на 12 студов. Открытый центральный пролёт сохраняет обе станции и их камеры. Отдельный режим `blender --background --python art/forge/build.py -- --wings` создаёт TrainingHall.blend и wings.json. Исходные IronLegacy.blend и forge.json остаются прежними.
+
+Для повторной установки на Forge в Edit выполни вывод `python art/forge/pack_wings.py` в Command Bar. Сборщик использует функцию создания деталей из install.luau и только геометрию расширения. Повторный запуск заменяет ForgeWings и проверяет положение стен. В ServerScriptService.Server нужен Script UtilityBench из UtilityBench.server.luau. В StarterPlayer.StarterPlayerScripts.Controllers нужен LocalScript ActiveRest из ActiveRest.client.luau.
+
+Сервер U-03 проверяет расстояние и меняет наклон от 0° до 75° с шагом 15°. Оба коврика используют существующую команду Rest профиля и её общий интервал 30 секунд. Отдельных данных для сохранения нет.
+
 ## Станция 02 · присед
 
 В Gym.Squat находится отдельная стойка справа от скамьи, с центром в (10.6, 0, −35.5). Серверная модель SquatRack создаёт её при отсутствии в базовом зале. Для переноса нужны ForgeBar для визуальной отделки, BenchConfig и два RemoteEvent в ReplicatedStorage.Remotes с именами SquatAction и SquatState. Присед рассчитан на R15 и клавиатуру.

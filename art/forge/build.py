@@ -1,5 +1,6 @@
 """Run Blender in background with --python build.py. Axes: X,Y,Z (Roblox) -> X,-Z,Y."""
-import bpy, bmesh, json, math
+import bpy, bmesh, json, math, sys
+wings = "--wings" in sys.argv
 from pathlib import Path
 from mathutils import Matrix, Vector
 from math import radians, pi
@@ -99,7 +100,8 @@ def rounded(v):
     if isinstance(v,float):return round(v,5)
     if isinstance(v,(list,tuple)):return [rounded(i) for i in v]
     return v
-(here/'forge.json').write_text(json.dumps({k:rounded(v) for k,v in records.items()},separators=(',',':')),encoding='utf-8')
+if not wings:
+    (here/'forge.json').write_text(json.dumps({k:rounded(v) for k,v in records.items()},separators=(',',':')),encoding='utf-8')
 print('Export',[(key,len(val)) for key,val in records.items()])
 # Context for Blender only: the original Roblox room, support hooks and lights.
 group('Studio context')
@@ -113,7 +115,7 @@ for row in records['plates']:
 box('Deck',(0,.05,-38),(34,.10,21),'252931','SmoothPlastic')
 box('Rear wall',(0,6.2,-48),(34,12.4,.3),'20252D')
 for s in (-1,1):
-    box('Side',(16.85*s,6.2,-38),(.25,12.4,20),'1C2029')
+    box('Side',((28.85 if wings else 16.85)*s,6.2,-38),(.25,12.4,20),'1C2029')
     box('Hook',(s*2.36,3.53,-37.91),(.41,.20,.74),'444C54')
     box('Lip',(s*2.36,3.66,-37.58),(.41,.19,.09),'252933')
     box('Line',(5.45*s,.105,-36),(.09,.01,11.92),'E62639')
@@ -136,10 +138,21 @@ cam.location=xyz((8.4,5.9,-29))
 cam.data.lens=43
 aim(cam,(0,2.15,-37.05))
 scene.camera=cam
+if wings:
+    # Only the new collections are exported. Keep the original scene and export intact.
+    for obj in bpy.data.collections['hall'].objects:
+        if obj.name.startswith('Zone'):
+            obj.location.x += math.copysign(12, obj.location.x)
+    original = set(records)
+    exec(compile((here/'wings.py').read_text(encoding='utf-8-sig'),'wings.py','exec'),globals())
+    payload = {k:rounded(v) for k,v in records.items() if k not in original}
+    (here/'wings.json').write_text(json.dumps(payload,separators=(',',':')),encoding='utf-8')
+    print('Wings', [(k,len(v)) for k,v in payload.items()])
 bpy.context.view_layer.update()
 for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D':
         area.spaces.active.region_3d.view_perspective='CAMERA'
         area.spaces.active.shading.color_type='MATERIAL'
-scene.render.filepath='//forge.png'
-bpy.ops.wm.save_as_mainfile(filepath=str(here/'IronLegacy.blend'),compress=True)
+scene.render.filepath='//wings.png' if wings else '//forge.png'
+destination = 'TrainingHall.blend' if wings else 'IronLegacy.blend'
+bpy.ops.wm.save_as_mainfile(filepath=str(here/destination),compress=True)
